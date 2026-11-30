@@ -16,6 +16,7 @@ from .const import (
     API_GATEWAYS_URL,
     API_HISTORICAL_URL,
     API_LIVE_URL,
+    API_TARIFF_PRICES_URL,
     API_V2_ACCEPT,
     AUTH0_AUDIENCE,
     AUTH0_GRANT_TYPE,
@@ -384,4 +385,14 @@ class GridxApi:
         data = await self._get(url)
         if not isinstance(data, dict):
             raise GridxApiError("Unexpected historical data payload")
+        return data
+
+    async def async_get_tariff_prices(
+        self, system_id: str, start: str, end: str
+    ) -> dict[str, Any]:
+        """Return the tariff end prices of a system for the given interval."""
+        url = f"{API_TARIFF_PRICES_URL.format(system_id)}?interval={start}/{end}"
+        data = await self._get(url)
+        if not isinstance(data, dict) or not isinstance(data.get("periods"), list):
+            raise GridxApiError("Unexpected tariff prices payload")
         return data

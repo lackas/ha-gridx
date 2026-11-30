@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-11-30
+
+### Added
+
+- Electricity price, feed-in price and market price sensors from the gridX tariff. The electricity price carries today's and tomorrow's prices in its `prices` attribute.
+
 ## [1.8.0] - 2026-11-30
 
 ### Added

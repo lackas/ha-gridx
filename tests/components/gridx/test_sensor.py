@@ -626,6 +626,88 @@ class TestHistoricalSystemSensors:
             assert entity.native_value is None
 
 
+class TestPriceSensors:
+    @staticmethod
+    def _coordinator():
+        from datetime import UTC, datetime
+        from unittest.mock import MagicMock
+
+        coordinator = MagicMock()
+        coordinator.data = {
+            "system-1": {
+                "currency": "EUR",
+                "periods": [
+                    {
+                        "from": datetime(2026, 11, 30, 0, 0, tzinfo=UTC),
+                        "to": datetime(2026, 11, 30, 0, 15, tzinfo=UTC),
+                        "feedinPrice": 0.075,
+                        "offtakePrice": 0.363,
+                        "marketPrice": 0.19362,
+                    },
+                    {
+                        "from": datetime(2026, 11, 30, 0, 15, tzinfo=UTC),
+                        "to": datetime(2026, 11, 30, 0, 30, tzinfo=UTC),
+                        "feedinPrice": 0.075,
+                        "offtakePrice": 0.358,
+                        "marketPrice": 0.1894,
+                    },
+                ],
+            }
+        }
+        return coordinator
+
+    def _entities(self):
+        from custom_components.gridx.sensor import _build_price_entities
+
+        return {
+            e.entity_description.key: e
+            for e in _build_price_entities(self._coordinator(), ["system-1"])
+        }
+
+    def test_price_of_the_current_period(self):
+        from datetime import UTC, datetime
+        from unittest.mock import patch
+
+        entities = self._entities()
+        with patch(
+            "custom_components.gridx.sensor.dt_util.utcnow",
+            return_value=datetime(2026, 11, 30, 0, 20, tzinfo=UTC),
+        ):
+            assert entities["electricity_price"].native_value == pytest.approx(0.358)
+            assert entities["feed_in_price"].native_value == pytest.approx(0.075)
+            assert entities["market_price"].native_value == pytest.approx(0.1894)
+            prices = entities["electricity_price"].extra_state_attributes["prices"]
+        assert prices == [{"start": "2026-11-30T00:15:00+00:00", "price": 0.358}]
+        assert entities["feed_in_price"].extra_state_attributes is None
+        assert entities["electricity_price"].native_unit_of_measurement == "EUR/kWh"
+
+    def test_no_period_covers_now(self):
+        from datetime import UTC, datetime
+        from unittest.mock import patch
+
+        entities = self._entities()
+        with patch(
+            "custom_components.gridx.sensor.dt_util.utcnow",
+            return_value=datetime(2026, 11, 30, 1, 0, tzinfo=UTC),
+        ):
+            assert entities["electricity_price"].native_value is None
+
+    def test_unique_ids_and_defaults(self):
+        entities = self._entities()
+        assert {e._attr_unique_id for e in entities.values()} == {
+            "system-1_electricity_price",
+            "system-1_feed_in_price",
+            "system-1_market_price",
+        }
+        assert (
+            entities["market_price"].entity_description.entity_registry_enabled_default
+            is False
+        )
+        assert entities["electricity_price"]._unrecorded_attributes == frozenset(
+            {"prices"}
+        )
+
+
 # ---------------------------------------------------------------------------
 # Energy accumulator sensor tests (Riemann integration)
 # ---------------------------------------------------------------------------

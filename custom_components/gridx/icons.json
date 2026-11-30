@@ -6,6 +6,15 @@
       }
     },
     "sensor": {
+      "electricity_price": {
+        "default": "mdi:cash"
+      },
+      "feed_in_price": {
+        "default": "mdi:cash"
+      },
+      "market_price": {
+        "default": "mdi:cash"
+      },
       "sg_ready_state": {
         "default": "mdi:heat-pump"
       }

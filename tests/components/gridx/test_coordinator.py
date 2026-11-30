@@ -72,6 +72,7 @@ from custom_components.gridx.coordinator import (  # noqa: E402
     HISTORICAL_SCAN_INTERVAL,
     GridxCoordinator,
     GridxHistoricalCoordinator,
+    GridxTariffCoordinator,
 )
 
 # ---------------------------------------------------------------------------
@@ -281,6 +282,42 @@ async def test_historical_coordinator_auth_error():
         await coordinator._async_update_data()
 
     entry.async_start_reauth.assert_called_once_with(hass)
+
+
+@pytest.mark.asyncio
+async def test_tariff_coordinator_parses_periods():
+    """Tariff periods get datetime bounds, sorted, for today and tomorrow."""
+    import json
+    from datetime import UTC, datetime
+    from pathlib import Path
+    from unittest.mock import patch
+
+    raw = json.loads(
+        (Path(__file__).parent / "fixtures" / "tariff_prices.json").read_text()
+    )
+    raw["periods"].reverse()
+    api = MagicMock()
+    api.async_get_tariff_prices = AsyncMock(return_value=raw)
+    hass = make_hass()
+    entry = make_config_entry()
+    coordinator = GridxTariffCoordinator(hass, api, entry)
+
+    with patch(
+        "custom_components.gridx.coordinator.dt_util.start_of_local_day",
+        return_value=datetime(2026, 11, 29, 23, 0, tzinfo=UTC),
+    ):
+        result = await coordinator._async_update_data()
+
+    api.async_get_tariff_prices.assert_awaited_once_with(
+        "system-id-001", "2026-11-29T23:00:00Z", "2026-12-01T23:00:00Z"
+    )
+    tariff = result["system-id-001"]
+    assert tariff["currency"] == "EUR"
+    assert [p["from"] for p in tariff["periods"]][:2] == [
+        datetime(2026, 11, 30, 0, 0, tzinfo=UTC),
+        datetime(2026, 11, 30, 0, 15, tzinfo=UTC),
+    ]
+    assert tariff["periods"][0]["offtakePrice"] == pytest.approx(0.363)
 
 
 # ---------------------------------------------------------------------------

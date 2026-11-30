@@ -20,6 +20,7 @@ Not supported: **thermondo smart** is built on the Solar Manager platform, not o
 - SG Ready state monitoring for heat pumps
 - EV charge mode, target SoC and departure time control
 - Cumulative grid meter readings (import/export)
+- Electricity, feed-in and market price of the current 15 minutes from the gridX tariff, with today's and tomorrow's prices as an attribute
 - Exponential backoff on API errors (respects the API)
 
 ## Installation
@@ -54,7 +55,7 @@ The integration creates devices based on your system:
 
 | Device | Entities | Created when |
 |--------|---------|-------------|
-| gridX | 17 sensors (power flows, rates, meter readings) | Always |
+| gridX | 17 sensors (power flows, rates, meter readings), 3 price sensors (market price disabled by default) | Always |
 | gridX Battery | 7 sensors (SoC, power, charge/discharge, capacity) | If battery present |
 | gridX Heat Pump | 2 sensors (power, SG Ready state) | If heat pump present |
 | gridX EV Charger | 8 sensors (power, SoC, currents, total energy, plug and station state), charge mode select, minimum SoC and max charge power (disabled by default) numbers, departure time | If EV charger present |

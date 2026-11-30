@@ -14,10 +14,15 @@ from .const import (
     CONF_PROVIDER,
     COORDINATOR_HISTORICAL,
     COORDINATOR_LIVE,
+    COORDINATOR_TARIFF,
     DEFAULT_PROVIDER,
     DOMAIN,
 )
-from .coordinator import GridxCoordinator, GridxHistoricalCoordinator
+from .coordinator import (
+    GridxCoordinator,
+    GridxHistoricalCoordinator,
+    GridxTariffCoordinator,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -225,15 +230,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: GridxConfigEntry) -> boo
     )
     live_coordinator = GridxCoordinator(hass, api, entry)
     historical_coordinator = GridxHistoricalCoordinator(hass, api, entry)
+    tariff_coordinator = GridxTariffCoordinator(hass, api, entry)
     await live_coordinator.async_config_entry_first_refresh()
     try:
         await historical_coordinator.async_config_entry_first_refresh()
     except Exception:
         _LOGGER.warning("Historical data unavailable, historical sensors will be empty")
+    try:
+        await tariff_coordinator.async_config_entry_first_refresh()
+    except Exception:
+        _LOGGER.warning("Tariff prices unavailable, price sensors will be empty")
 
     entry.runtime_data = {
         COORDINATOR_LIVE: live_coordinator,
         COORDINATOR_HISTORICAL: historical_coordinator,
+        COORDINATOR_TARIFF: tariff_coordinator,
     }
     # Migrate appliance-keyed battery entities to stable system-level keys
     # before the sensor platform creates the (new) system battery sensors.

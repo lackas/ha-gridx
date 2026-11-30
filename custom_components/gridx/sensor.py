@@ -26,11 +26,23 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_track_utc_time_change
 from homeassistant.helpers.typing import StateType
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import dt as dt_util
 
-from .const import COORDINATOR_HISTORICAL, COORDINATOR_LIVE, DOMAIN, SG_READY_STATES
-from .coordinator import GridxCoordinator, GridxHistoricalCoordinator
+from .const import (
+    COORDINATOR_HISTORICAL,
+    COORDINATOR_LIVE,
+    COORDINATOR_TARIFF,
+    DOMAIN,
+    SG_READY_STATES,
+)
+from .coordinator import (
+    GridxCoordinator,
+    GridxHistoricalCoordinator,
+    GridxTariffCoordinator,
+)
 from .entity import EV_DEVICE_NAME, _appliance_device_info, _appliance_device_name
 from .models import GridxSystemData
 
@@ -58,6 +70,14 @@ class GridxHistoricalSystemSensorDescription(SensorEntityDescription):
     """Describes a historical system-level gridX sensor."""
 
     value_fn: Callable[[dict[str, Any]], StateType] = lambda _: None
+
+
+@dataclass(frozen=True)
+class GridxPriceSensorDescription(SensorEntityDescription):
+    """Describes a gridX tariff price sensor."""
+
+    field: str = ""
+    with_forecast: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -267,6 +287,32 @@ HISTORICAL_SYSTEM_SENSOR_DESCRIPTIONS: tuple[
         suggested_display_precision=0,
         entity_registry_enabled_default=False,
         value_fn=lambda data: _nested_float(data, "directConsumptionHeatPump"),
+    ),
+)
+
+PRICE_SENSOR_DESCRIPTIONS: tuple[GridxPriceSensorDescription, ...] = (
+    GridxPriceSensorDescription(
+        key="electricity_price",
+        translation_key="electricity_price",
+        field="offtakePrice",
+        with_forecast=True,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=3,
+    ),
+    GridxPriceSensorDescription(
+        key="feed_in_price",
+        translation_key="feed_in_price",
+        field="feedinPrice",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=3,
+    ),
+    GridxPriceSensorDescription(
+        key="market_price",
+        translation_key="market_price",
+        field="marketPrice",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=3,
+        entity_registry_enabled_default=False,
     ),
 )
 
@@ -750,6 +796,86 @@ class GridxHistoricalSystemSensor(
         )
 
 
+class GridxPriceSensor(CoordinatorEntity[GridxTariffCoordinator], SensorEntity):
+    """The tariff price of the current 15-minute period."""
+
+    _attr_has_entity_name = True
+    _unrecorded_attributes = frozenset({"prices"})
+    entity_description: GridxPriceSensorDescription
+
+    def __init__(
+        self,
+        coordinator: GridxTariffCoordinator,
+        system_id: str,
+        description: GridxPriceSensorDescription,
+    ) -> None:
+        super().__init__(coordinator)
+        self.entity_description = description
+        self._system_id = system_id
+        self._attr_unique_id = f"{system_id}_{description.key}"
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        # Prices change every quarter hour, the coordinator only polls hourly.
+        self.async_on_remove(
+            async_track_utc_time_change(
+                self.hass, self._async_new_period, minute="/15", second=0
+            )
+        )
+
+    @callback
+    def _async_new_period(self, _now: datetime) -> None:
+        self.async_write_ha_state()
+
+    def _tariff(self) -> dict[str, Any] | None:
+        if self.coordinator.data is None:
+            return None
+        return self.coordinator.data.get(self._system_id)
+
+    @property
+    def native_unit_of_measurement(self) -> str | None:
+        tariff = self._tariff()
+        currency = tariff["currency"] if tariff else "EUR"
+        return f"{currency}/{UnitOfEnergy.KILO_WATT_HOUR}"
+
+    @property
+    def native_value(self) -> StateType:
+        if (tariff := self._tariff()) is None:
+            return None
+        now = dt_util.utcnow()
+        for period in tariff["periods"]:
+            if period["from"] <= now < period["to"]:
+                return period.get(self.entity_description.field)
+        return None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        if not self.entity_description.with_forecast:
+            return None
+        if (tariff := self._tariff()) is None:
+            return None
+        now = dt_util.utcnow()
+        return {
+            "prices": [
+                {
+                    "start": period["from"].isoformat(),
+                    "price": period.get(self.entity_description.field),
+                }
+                for period in tariff["periods"]
+                if period["to"] > now
+            ]
+        }
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        return DeviceInfo(
+            identifiers={(DOMAIN, self._system_id)},
+            name="gridX",
+            manufacturer="gridX",
+            model="Gateway",
+        )
+
+
 # ---------------------------------------------------------------------------
 # Entity builder (extracted for testability)
 # ---------------------------------------------------------------------------
@@ -917,6 +1043,18 @@ def _build_historical_entities(
     return entities
 
 
+def _build_price_entities(
+    coordinator: GridxTariffCoordinator,
+    system_ids: list[str],
+) -> list[GridxPriceSensor]:
+    """Build the tariff price sensors for the configured systems."""
+    return [
+        GridxPriceSensor(coordinator, system_id, description)
+        for system_id in system_ids
+        for description in PRICE_SENSOR_DESCRIPTIONS
+    ]
+
+
 # ---------------------------------------------------------------------------
 # Platform setup
 # ---------------------------------------------------------------------------
@@ -933,7 +1071,10 @@ async def async_setup_entry(
         COORDINATOR_HISTORICAL
     ]
 
+    tariff_coordinator: GridxTariffCoordinator = entry.runtime_data[COORDINATOR_TARIFF]
+
     async_add_entities(
         _build_entities(live_coordinator)
         + _build_historical_entities(historical_coordinator, entry.data["system_ids"])
+        + _build_price_entities(tariff_coordinator, entry.data["system_ids"])
     )

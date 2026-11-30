@@ -22,6 +22,7 @@ from custom_components.gridx.const import (
     API_GATEWAYS_URL,
     API_HISTORICAL_URL,
     API_LIVE_URL,
+    API_TARIFF_PRICES_URL,
     AUTH0_TOKEN_URL,
 )
 from custom_components.gridx.models import GridxSystemData
@@ -383,6 +384,44 @@ class TestGetHistoricalData:
                     await api.async_get_historical_data(
                         system_id, start, end, resolution="1h"
                     )
+
+
+class TestGetTariffPrices:
+    @pytest.mark.asyncio
+    async def test_get_tariff_prices_success(self):
+        system_id = "system-id-001"
+        start = "2026-11-30T00:00:00Z"
+        end = "2026-11-30T01:00:00Z"
+        url = f"{API_TARIFF_PRICES_URL.format(system_id)}?interval={start}/{end}"
+
+        async with aiohttp.ClientSession() as session:
+            api = GridxApi(session, "user@example.com", "secret")
+
+            with aioresponses() as m:
+                m.post(AUTH0_TOKEN_URL, payload=TOKEN_RESPONSE)
+                m.get(url, payload=load_fixture("tariff_prices.json"))
+                result = await api.async_get_tariff_prices(system_id, start, end)
+
+            assert result["currency"] == "EUR"
+            assert result["periods"][0]["offtakePrice"] == pytest.approx(0.363)
+
+    @pytest.mark.asyncio
+    async def test_get_tariff_prices_invalid_payload_raises_api_error(self):
+        system_id = "system-id-001"
+        start = "2026-11-30T00:00:00Z"
+        end = "2026-11-30T01:00:00Z"
+        url = f"{API_TARIFF_PRICES_URL.format(system_id)}?interval={start}/{end}"
+
+        async with aiohttp.ClientSession() as session:
+            api = GridxApi(session, "user@example.com", "secret")
+
+            with aioresponses() as m:
+                m.post(AUTH0_TOKEN_URL, payload=TOKEN_RESPONSE)
+                m.get(url, payload={"currency": "EUR"})
+                with pytest.raises(
+                    GridxApiError, match="Unexpected tariff prices payload"
+                ):
+                    await api.async_get_tariff_prices(system_id, start, end)
 
 
 class TestTokenRefresh:

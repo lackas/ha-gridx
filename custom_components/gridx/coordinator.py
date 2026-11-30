@@ -26,6 +26,8 @@ from .models import GridxSystemData
 
 _LOGGER = logging.getLogger(__name__)
 HISTORICAL_SCAN_INTERVAL = timedelta(hours=1)
+# The next day's prices are published once in the early afternoon.
+TARIFF_SCAN_INTERVAL = timedelta(hours=1)
 
 
 async def _async_handle_update_errors(
@@ -174,6 +176,51 @@ class GridxHistoricalCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]
                 result[system_id] = total
 
             self.update_interval = HISTORICAL_SCAN_INTERVAL
+            return result
+
+        return await _async_handle_update_errors(self, self.config_entry, _fetch)
+
+
+class GridxTariffCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
+    """Coordinate gridX tariff price polling for today and tomorrow."""
+
+    config_entry: ConfigEntry
+
+    def __init__(self, hass: HomeAssistant, api: GridxApi, entry: ConfigEntry) -> None:
+        super().__init__(
+            hass,
+            _LOGGER,
+            name="gridX tariff",
+            update_interval=TARIFF_SCAN_INTERVAL,
+            config_entry=entry,
+        )
+        self.api = api
+
+    async def _async_update_data(self) -> dict[str, dict[str, Any]]:
+        async def _fetch() -> dict[str, dict[str, Any]]:
+            start = dt_util.start_of_local_day()
+            end = start + timedelta(days=2)
+
+            result: dict[str, dict[str, Any]] = {}
+            for system_id in self.config_entry.data["system_ids"]:
+                data = await self.api.async_get_tariff_prices(
+                    system_id,
+                    start.astimezone(dt_util.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    end.astimezone(dt_util.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                )
+                periods = []
+                for period in data["periods"]:
+                    if not isinstance(period, dict):
+                        continue
+                    period_start = dt_util.parse_datetime(str(period.get("from")))
+                    period_end = dt_util.parse_datetime(str(period.get("to")))
+                    if period_start is None or period_end is None:
+                        continue
+                    periods.append({**period, "from": period_start, "to": period_end})
+                result[system_id] = {
+                    "currency": data.get("currency") or "EUR",
+                    "periods": sorted(periods, key=lambda p: p["from"]),
+                }
             return result
 
         return await _async_handle_update_errors(self, self.config_entry, _fetch)

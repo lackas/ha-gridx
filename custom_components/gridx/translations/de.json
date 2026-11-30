@@ -96,6 +96,9 @@
       "direct_consumption_rate": {
         "name": "Direktverbrauchsquote"
       },
+      "electricity_price": {
+        "name": "Strompreis"
+      },
       "ev_charger_current_l1": {
         "name": "Strom L1"
       },
@@ -119,6 +122,9 @@
       },
       "ev_charger_station_state": {
         "name": "Ladestationsstatus"
+      },
+      "feed_in_price": {
+        "name": "Einspeisevergütung"
       },
       "grid": {
         "name": "Netz"
@@ -174,6 +180,9 @@
       },
       "hist_heat_pump_energy": {
         "name": "Wärmepumpenenergie heute"
+      },
+      "market_price": {
+        "name": "Börsenstrompreis"
       },
       "photovoltaic": {
         "name": "Photovoltaik"
