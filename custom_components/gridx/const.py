@@ -90,6 +90,12 @@ PROVIDERS: Final[dict[str, Provider]] = {
         client_id="CrqUiQt6VhwOgWHqkX40CgYNlhABF3dB",
         realm="1komma5grad-authentication-db",
     ),
+    "badenova": Provider(
+        key="badenova",
+        label="Badenova",
+        client_id="aMNPRb0zkw9nwnVqLlw2XlwKVCykVmRJ",
+        realm="badenova-authentication-db",
+    ),
     "bdl_next": Provider(
         key="bdl_next",
         label="Bdl Next",
