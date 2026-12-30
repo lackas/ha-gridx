@@ -10,7 +10,7 @@ The gridX platform powers energy managers sold under many white-label brands. Th
 
 All portals share the same `api.gridx.de` backend; only the Auth0 `client_id` / `realm` differs per OEM. New portals are auto-detected weekly by CI from the live gridX SPA bundle.
 
-Not supported: **thermondo smart** is built on the Solar Manager platform, not on gridX, so it cannot be used with this integration.
+**E.ON Home Comfort** accounts are not supported, they cannot sign in at eon.gridx.de.
 
 ## Features
 
