@@ -55,7 +55,7 @@ The integration creates devices based on your system:
 
 | Device | Entities | Created when |
 |--------|---------|-------------|
-| gridX | 17 sensors (power flows, rates, meter readings), 3 price sensors (market price disabled by default) | Always |
+| gridX | 17 sensors (power flows, rates, meter readings), 3 price sensors (market price disabled by default), PV energy today, 4 more daily energy sensors for battery and heat pump (disabled by default) | Always |
 | gridX Battery | 7 sensors (SoC, power, charge/discharge, capacity) | If battery present |
 | gridX Heat Pump | 2 sensors (power, SG Ready state) | If heat pump present |
 | gridX EV Charger | 8 sensors (power, SoC, currents, total energy, plug and station state), charge mode select, minimum SoC and max charge power (disabled by default) numbers, departure time | If EV charger present |
@@ -97,7 +97,7 @@ sensor:
 
 If you want daily/monthly totals that reset at midnight, add a [Utility Meter helper](https://www.home-assistant.io/integrations/utility_meter/) on top of each integration sensor.
 
-> **Why not built into the integration?** The gridX live API only exposes instantaneous power (W) for these values — not cumulative energy meters. Only the grid import/export (`gridMeterReadingPositive`/`gridMeterReadingNegative`) are true hardware meter readings. Historical energy data from the gridX API is planned as a future feature.
+> **Why not built into the integration?** The gridX live API only exposes instantaneous power (W) for these values — not cumulative energy meters. Only the grid import/export (`gridMeterReadingPositive`/`gridMeterReadingNegative`) are true hardware meter readings. The daily energy sensors come from the historical API and update once an hour.
 
 ## Disclaimer
 

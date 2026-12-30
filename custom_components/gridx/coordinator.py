@@ -2,7 +2,7 @@
 
 import logging
 from collections.abc import Awaitable, Callable
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -156,6 +156,7 @@ class GridxHistoricalCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]
             config_entry=entry,
         )
         self.api = api
+        self.last_reset: datetime | None = None
 
     async def _async_update_data(self) -> dict[str, dict[str, Any]]:
         async def _fetch() -> dict[str, dict[str, Any]]:
@@ -175,6 +176,7 @@ class GridxHistoricalCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]
                     raise GridxApiError("Unexpected historical data payload")
                 result[system_id] = total
 
+            self.last_reset = start_of_day
             self.update_interval = HISTORICAL_SCAN_INTERVAL
             return result
 

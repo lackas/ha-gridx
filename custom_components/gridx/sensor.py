@@ -249,6 +249,15 @@ HISTORICAL_SYSTEM_SENSOR_DESCRIPTIONS: tuple[
     GridxHistoricalSystemSensorDescription, ...
 ] = (
     GridxHistoricalSystemSensorDescription(
+        key="hist_photovoltaic",
+        translation_key="hist_photovoltaic",
+        native_unit_of_measurement=UnitOfEnergy.WATT_HOUR,
+        device_class=SensorDeviceClass.ENERGY,
+        state_class=SensorStateClass.TOTAL,
+        suggested_display_precision=0,
+        value_fn=lambda data: _nested_float(data, "photovoltaic"),
+    ),
+    GridxHistoricalSystemSensorDescription(
         key="hist_battery_charge",
         translation_key="hist_battery_charge",
         native_unit_of_measurement=UnitOfEnergy.WATT_HOUR,
@@ -785,6 +794,10 @@ class GridxHistoricalSystemSensor(
         if data is None:
             return None
         return self.entity_description.value_fn(data)
+
+    @property
+    def last_reset(self) -> datetime | None:
+        return self.coordinator.last_reset
 
     @property
     def device_info(self) -> DeviceInfo:

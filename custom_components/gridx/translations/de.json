@@ -181,6 +181,9 @@
       "hist_heat_pump_energy": {
         "name": "Wärmepumpenenergie heute"
       },
+      "hist_photovoltaic": {
+        "name": "PV-Energie heute"
+      },
       "market_price": {
         "name": "Börsenstrompreis"
       },

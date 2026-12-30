@@ -265,6 +265,41 @@ async def test_historical_coordinator_update_success():
 
 
 @pytest.mark.asyncio
+async def test_historical_coordinator_last_reset_belongs_to_the_data(monkeypatch):
+    """The reset time only moves on when the new day has data."""
+    from datetime import UTC, datetime
+
+    from homeassistant.helpers.update_coordinator import UpdateFailed
+
+    from custom_components.gridx import coordinator as module
+
+    api = make_historical_api()
+    coordinator = GridxHistoricalCoordinator(make_hass(), api, make_config_entry())
+
+    monkeypatch.setattr(
+        module.dt_util, "now", lambda: datetime(2026, 12, 29, 23, 30, tzinfo=UTC)
+    )
+    await coordinator._async_update_data()
+    assert coordinator.last_reset == datetime(2026, 12, 29, tzinfo=UTC)
+
+    # the API answers 404 until the first hour of the day is complete
+    monkeypatch.setattr(
+        module.dt_util, "now", lambda: datetime(2026, 12, 30, 0, 30, tzinfo=UTC)
+    )
+    api.async_get_historical_data.side_effect = GridxApiError("404")
+    with pytest.raises(UpdateFailed):
+        await coordinator._async_update_data()
+    assert coordinator.last_reset == datetime(2026, 12, 29, tzinfo=UTC)
+
+    monkeypatch.setattr(
+        module.dt_util, "now", lambda: datetime(2026, 12, 30, 1, 30, tzinfo=UTC)
+    )
+    api.async_get_historical_data.side_effect = None
+    await coordinator._async_update_data()
+    assert coordinator.last_reset == datetime(2026, 12, 30, tzinfo=UTC)
+
+
+@pytest.mark.asyncio
 async def test_historical_coordinator_auth_error():
     """Historical auth errors trigger reauth like the live coordinator."""
     from homeassistant.helpers.update_coordinator import UpdateFailed

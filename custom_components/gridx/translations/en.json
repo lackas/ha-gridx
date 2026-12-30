@@ -181,6 +181,9 @@
       "hist_heat_pump_energy": {
         "name": "Heat pump energy today"
       },
+      "hist_photovoltaic": {
+        "name": "PV energy today"
+      },
       "market_price": {
         "name": "Market price"
       },

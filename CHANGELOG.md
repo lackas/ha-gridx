@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- PV energy today sensor in Wh, updated hourly, for the solar panels in the energy dashboard.
+
+### Fixed
+
+- The daily energy sensors (disabled by default) now report when they reset. Until now, the reset at midnight was counted as negative energy in the long-term statistics.
+
 ## [1.9.0] - 2026-11-30
 
 ### Added

@@ -559,8 +559,10 @@ class TestHistoricalSystemSensors:
             "battery": {"charge": 4820.0, "discharge": 4175.0},
             "heatPump": 9630.0,
             "directConsumptionHeatPump": 2310.0,
+            "photovoltaic": 8584.347,
         }
 
+        assert desc_map["hist_photovoltaic"].value_fn(data) == pytest.approx(8584.347)
         assert desc_map["hist_battery_charge"].value_fn(data) == pytest.approx(4820.0)
         assert desc_map["hist_battery_discharge"].value_fn(data) == pytest.approx(
             4175.0
@@ -570,16 +572,19 @@ class TestHistoricalSystemSensors:
             data
         ) == pytest.approx(2310.0)
 
-    def test_historical_descriptions_disabled_by_default(self):
-        """Historical sensors must be disabled by default."""
+    def test_historical_descriptions_enabled_by_default(self):
+        """Only the PV energy sensor is enabled by default."""
         descriptions = _get_historical_descriptions()
 
-        assert len(descriptions) == 4
-        for description in descriptions:
-            assert description.entity_registry_enabled_default is False
+        assert len(descriptions) == 5
+        assert {
+            description.key
+            for description in descriptions
+            if description.entity_registry_enabled_default
+        } == {"hist_photovoltaic"}
 
     def test_build_historical_entities(self):
-        """Historical coordinator data creates four system entities per system."""
+        """Historical coordinator data creates five system entities per system."""
         from unittest.mock import MagicMock
 
         from custom_components.gridx.sensor import (
@@ -598,12 +603,13 @@ class TestHistoricalSystemSensors:
 
         entities = _build_historical_entities(coordinator, ["system-1"])
 
-        assert len(entities) == 4
+        assert len(entities) == 5
         assert all(
             isinstance(entity, GridxHistoricalSystemSensor) for entity in entities
         )
         unique_ids = {entity._attr_unique_id for entity in entities}
         assert unique_ids == {
+            "system-1_hist_photovoltaic",
             "system-1_hist_battery_charge",
             "system-1_hist_battery_discharge",
             "system-1_hist_heat_pump_energy",
@@ -621,9 +627,22 @@ class TestHistoricalSystemSensors:
 
         entities = _build_historical_entities(coordinator, ["system-1"])
 
-        assert len(entities) == 4
+        assert len(entities) == 5
         for entity in entities:
             assert entity.native_value is None
+
+    def test_last_reset_follows_the_coordinator(self):
+        """The statistics need the reset time to handle the drop at midnight."""
+        from datetime import UTC, datetime
+        from unittest.mock import MagicMock
+
+        from custom_components.gridx.sensor import _build_historical_entities
+
+        coordinator = MagicMock()
+        coordinator.last_reset = datetime(2026, 12, 29, 23, 0, tzinfo=UTC)
+
+        for entity in _build_historical_entities(coordinator, ["system-1"]):
+            assert entity.last_reset == coordinator.last_reset
 
 
 class TestPriceSensors:
