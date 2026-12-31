@@ -1,0 +1,8 @@
+{
+  "components": [
+    {"name": "integrations", "version": "v0.33.1-hotfix.2"},
+    {"name": "rbems", "version": "hems_v1.9.2"},
+    {"name": "broken"},
+    "not-a-component"
+  ]
+}

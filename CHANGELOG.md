@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Device pages show manufacturer, model, serial number and firmware of the EV charger and heat pump, and the gateway firmware. Refreshed daily.
+- Electricity cost, cost without optimization, savings and average price of the previous day, as calculated by gridX. Disabled by default: gridX calculates them from the tariff configured in gridX, which does not always match the actual contract.
+
 ### Fixed
 
 - PV energy today and the other daily energy sensors no longer become unavailable for about an hour after 1 a.m.

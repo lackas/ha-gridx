@@ -11,12 +11,16 @@ from typing import Any
 import aiohttp
 
 from .const import (
+    API_COSTS_KPI_URL,
     API_EV_CONFIGURATION_URL,
     API_EV_PROFILES_URL,
+    API_GATEWAY_APPLIANCES_URL,
+    API_GATEWAY_FIRMWARE_URL,
     API_GATEWAYS_URL,
     API_HISTORICAL_URL,
     API_LIVE_URL,
     API_TARIFF_PRICES_URL,
+    API_TARIFF_URL,
     API_V2_ACCEPT,
     AUTH0_AUDIENCE,
     AUTH0_GRANT_TYPE,
@@ -402,3 +406,47 @@ class GridxApi:
         if not isinstance(data, dict) or not isinstance(data.get("periods"), list):
             raise GridxApiError("Unexpected tariff prices payload")
         return data
+
+    async def async_get_tariff(self, system_id: str) -> dict[str, Any]:
+        """Return the tariff configuration of a system."""
+        data = await self._get(API_TARIFF_URL.format(system_id))
+        if not isinstance(data, dict):
+            raise GridxApiError("Unexpected tariff payload")
+        return data
+
+    async def async_get_costs_kpi(
+        self, system_id: str, start: str, end: str
+    ) -> dict[str, Any]:
+        """Return the daily cost KPIs of a system for the given interval.
+
+        gridX only returns completed days, bucketed by UTC day, and only when
+        the interval starts on a day boundary.
+        """
+        url = f"{API_COSTS_KPI_URL.format(system_id)}?interval={start}/{end}"
+        data = await self._get(url)
+        if not isinstance(data, dict) or not isinstance(data.get("periods"), list):
+            raise GridxApiError("Unexpected costs KPI payload")
+        return data
+
+    async def async_get_gateway_appliances(
+        self, gateway_id: str
+    ) -> list[dict[str, Any]]:
+        """Return the appliances registered on a gateway."""
+        data = await self._get(API_GATEWAY_APPLIANCES_URL.format(gateway_id))
+        if not isinstance(data, list):
+            raise GridxApiError("Unexpected gateway appliances payload")
+        return [appliance for appliance in data if isinstance(appliance, dict)]
+
+    async def async_get_gateway_firmware(self, gateway_id: str) -> dict[str, str]:
+        """Return the gateway firmware versions keyed by component name."""
+        data = await self._get(API_GATEWAY_FIRMWARE_URL.format(gateway_id))
+        components = data.get("components") if isinstance(data, dict) else None
+        if not isinstance(components, list):
+            raise GridxApiError("Unexpected gateway firmware payload")
+        return {
+            str(component["name"]): str(component["version"])
+            for component in components
+            if isinstance(component, dict)
+            and component.get("name")
+            and component.get("version")
+        }

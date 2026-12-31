@@ -237,3 +237,150 @@ class GridxTariffCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
             return result
 
         return await _async_handle_update_errors(self, self.config_entry, _fetch)
+
+
+# The cost KPIs only cover completed UTC days, published some time on the next
+# day, so hourly polling picks a new day up without hammering the API.
+COSTS_SCAN_INTERVAL = timedelta(hours=1)
+# How many completed days to request, so a late-published day still leaves the
+# previous one in place instead of an empty sensor.
+COSTS_LOOKBACK_DAYS = 3
+DEVICE_INFO_SCAN_INTERVAL = timedelta(days=1)
+
+_COST_FIELDS = (
+    "totalCostActual",
+    "totalCostBaseCase",
+    "averagePriceActual",
+    "averagePriceBaseCase",
+    "totalConsumptionActual",
+    "earningsGridFeedinActual",
+)
+
+
+def _parse_cost_period(raw: Any) -> dict[str, Any] | None:
+    """Return a cost period with datetime bounds and float values, or None."""
+    if not isinstance(raw, dict):
+        return None
+    period_start = dt_util.parse_datetime(str(raw.get("from")))
+    period_end = dt_util.parse_datetime(str(raw.get("to")))
+    if period_start is None or period_end is None:
+        return None
+    period: dict[str, Any] = {
+        "from": period_start,
+        "to": period_end,
+        "currency": raw.get("currency") or "EUR",
+    }
+    for field in _COST_FIELDS:
+        value = raw.get(field)
+        period[field] = (
+            float(value)
+            if isinstance(value, (int, float)) and not isinstance(value, bool)
+            else None
+        )
+    if period["totalCostActual"] is None:
+        return None
+    return period
+
+
+class GridxCostsCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
+    """Coordinate the gridX cost KPIs of the last completed day."""
+
+    config_entry: ConfigEntry
+
+    def __init__(self, hass: HomeAssistant, api: GridxApi, entry: ConfigEntry) -> None:
+        super().__init__(
+            hass,
+            _LOGGER,
+            name="gridX costs",
+            update_interval=COSTS_SCAN_INTERVAL,
+            config_entry=entry,
+        )
+        self.api = api
+
+    async def _async_update_data(self) -> dict[str, dict[str, Any]]:
+        async def _fetch() -> dict[str, dict[str, Any]]:
+            today = dt_util.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+            start = today - timedelta(days=COSTS_LOOKBACK_DAYS)
+            end = today + timedelta(days=1)
+
+            result: dict[str, dict[str, Any]] = {}
+            for system_id in self.config_entry.data["system_ids"]:
+                data = await self.api.async_get_costs_kpi(
+                    system_id,
+                    start.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    end.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                )
+                periods = [
+                    period
+                    for raw in data["periods"]
+                    if (period := _parse_cost_period(raw)) is not None
+                ]
+                try:
+                    tariff = await self.api.async_get_tariff(system_id)
+                except GridxApiError as err:
+                    _LOGGER.debug("Could not fetch gridX tariff: %s", err)
+                    tariff = {}
+                result[system_id] = {
+                    "period": max(periods, key=lambda p: p["from"], default=None),
+                    "offtake_type": tariff.get("offtakeType"),
+                }
+            return result
+
+        return await _async_handle_update_errors(self, self.config_entry, _fetch)
+
+
+def _parse_appliance(raw: dict[str, Any]) -> dict[str, Any]:
+    """Keep the device facts of an appliance, dropping network and crypto data."""
+
+    def _text(key: str) -> str | None:
+        value = raw.get(key)
+        return str(value) if value not in (None, "") else None
+
+    connection = raw.get("connectionStatus")
+    return {
+        "type": _text("type"),
+        "manufacturer": _text("manufacturer"),
+        "model": _text("model"),
+        "serial_number": _text("serialnumber"),
+        "firmware": _text("firmware"),
+        "gateway_type": _text("gatewayType"),
+        "connection_status": (
+            connection.get("status") if isinstance(connection, dict) else None
+        ),
+    }
+
+
+class GridxDeviceInfoCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
+    """Coordinate the gateway firmware and appliance facts, refreshed daily."""
+
+    config_entry: ConfigEntry
+
+    def __init__(self, hass: HomeAssistant, api: GridxApi, entry: ConfigEntry) -> None:
+        super().__init__(
+            hass,
+            _LOGGER,
+            name="gridX device info",
+            update_interval=DEVICE_INFO_SCAN_INTERVAL,
+            config_entry=entry,
+        )
+        self.api = api
+
+    async def _async_update_data(self) -> dict[str, dict[str, Any]]:
+        async def _fetch() -> dict[str, dict[str, Any]]:
+            gateway_ids = await self.api.async_get_gateway_ids()
+            result: dict[str, dict[str, Any]] = {}
+            for system_id in self.config_entry.data["system_ids"]:
+                if (gateway_id := gateway_ids.get(system_id)) is None:
+                    continue
+                appliances = await self.api.async_get_gateway_appliances(gateway_id)
+                result[system_id] = {
+                    "firmware": await self.api.async_get_gateway_firmware(gateway_id),
+                    "appliances": {
+                        str(appliance["id"]): _parse_appliance(appliance)
+                        for appliance in appliances
+                        if appliance.get("id")
+                    },
+                }
+            return result
+
+        return await _async_handle_update_errors(self, self.config_entry, _fetch)

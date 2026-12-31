@@ -479,3 +479,190 @@ async def test_coordinator_ev_capacity_from_profile():
 
     assert await coordinator.async_get_ev_capacity("system-id-001", "ev-001") == 79000
     assert await coordinator.async_get_ev_capacity("system-id-001", "ev-x") is None
+
+
+# ---------------------------------------------------------------------------
+# Cost KPIs
+# ---------------------------------------------------------------------------
+
+
+def _load(name: str):
+    import json
+    from pathlib import Path
+
+    return json.loads((Path(__file__).parent / "fixtures" / name).read_text())
+
+
+def make_costs_api(costs=None, tariff=None):
+    """Create a mock GridxApi with cost KPIs and a tariff."""
+    api = MagicMock()
+    api.async_get_costs_kpi = AsyncMock(
+        return_value=costs if costs is not None else _load("costs_kpi.json")
+    )
+    if isinstance(tariff, Exception):
+        api.async_get_tariff = AsyncMock(side_effect=tariff)
+    else:
+        api.async_get_tariff = AsyncMock(
+            return_value=tariff if tariff is not None else _load("tariff.json")
+        )
+    return api
+
+
+@pytest.fixture
+def set_utcnow(monkeypatch):
+    """Set the UTC time the coordinator sees."""
+
+    def _set(now: datetime) -> None:
+        monkeypatch.setattr(
+            "custom_components.gridx.coordinator.dt_util.utcnow", lambda: now
+        )
+
+    return _set
+
+
+@pytest.mark.asyncio
+async def test_costs_coordinator_keeps_latest_period(set_utcnow):
+    """The latest completed day wins, requested on UTC day boundaries."""
+    from custom_components.gridx.coordinator import GridxCostsCoordinator
+
+    set_utcnow(datetime(2026, 12, 31, 13, 30, tzinfo=UTC))
+    api = make_costs_api()
+    coordinator = GridxCostsCoordinator(make_hass(), api, make_config_entry())
+
+    result = await coordinator._async_update_data()
+
+    api.async_get_costs_kpi.assert_awaited_once_with(
+        "system-id-001", "2026-12-28T00:00:00Z", "2027-01-01T00:00:00Z"
+    )
+    system = result["system-id-001"]
+    assert system["offtake_type"] == "DYNAMIC"
+    period = system["period"]
+    assert period["from"] == datetime(2026, 12, 30, 0, 0, tzinfo=UTC)
+    assert period["to"] == datetime(2026, 12, 31, 0, 0, tzinfo=UTC)
+    assert period["totalCostActual"] == pytest.approx(4.1865)
+    assert period["totalCostBaseCase"] == pytest.approx(5.4562)
+    assert period["currency"] == "EUR"
+
+
+@pytest.mark.asyncio
+async def test_costs_coordinator_without_periods(set_utcnow):
+    """No completed day yet leaves the period empty."""
+    from custom_components.gridx.coordinator import GridxCostsCoordinator
+
+    set_utcnow(datetime(2026, 12, 31, 13, 30, tzinfo=UTC))
+    api = make_costs_api(costs={"periods": []})
+    coordinator = GridxCostsCoordinator(make_hass(), api, make_config_entry())
+
+    result = await coordinator._async_update_data()
+
+    assert result["system-id-001"]["period"] is None
+
+
+@pytest.mark.asyncio
+async def test_costs_coordinator_skips_malformed_periods(set_utcnow):
+    """Periods without bounds or without an actual cost are ignored."""
+    from custom_components.gridx.coordinator import GridxCostsCoordinator
+
+    set_utcnow(datetime(2026, 12, 31, 13, 30, tzinfo=UTC))
+    costs = _load("costs_kpi.json")
+    costs["periods"] += [
+        "garbage",
+        {"from": "2026-12-31T00:00:00Z", "totalCostActual": 1.0},
+        {"from": "2027-01-01T00:00:00Z", "to": "2027-01-02T00:00:00Z"},
+    ]
+    api = make_costs_api(costs=costs)
+    coordinator = GridxCostsCoordinator(make_hass(), api, make_config_entry())
+
+    result = await coordinator._async_update_data()
+
+    assert result["system-id-001"]["period"]["from"] == datetime(
+        2026, 12, 30, 0, 0, tzinfo=UTC
+    )
+
+
+@pytest.mark.asyncio
+async def test_costs_coordinator_tolerates_tariff_failure(set_utcnow):
+    """A failing tariff call only drops the tariff type."""
+    from custom_components.gridx.coordinator import GridxCostsCoordinator
+
+    set_utcnow(datetime(2026, 12, 31, 13, 30, tzinfo=UTC))
+    api = make_costs_api(tariff=GridxApiError("HTTP 404"))
+    coordinator = GridxCostsCoordinator(make_hass(), api, make_config_entry())
+
+    result = await coordinator._async_update_data()
+
+    assert result["system-id-001"]["offtake_type"] is None
+    assert result["system-id-001"]["period"] is not None
+
+
+@pytest.mark.asyncio
+async def test_costs_coordinator_api_error_raises_update_failed(set_utcnow):
+    """A failing cost call fails the update."""
+    from custom_components.gridx.coordinator import GridxCostsCoordinator
+
+    set_utcnow(datetime(2026, 12, 31, 13, 30, tzinfo=UTC))
+    api = make_costs_api()
+    api.async_get_costs_kpi = AsyncMock(side_effect=GridxApiError("HTTP 403"))
+    coordinator = GridxCostsCoordinator(make_hass(), api, make_config_entry())
+
+    with pytest.raises(UpdateFailed):
+        await coordinator._async_update_data()
+
+
+# ---------------------------------------------------------------------------
+# Device info
+# ---------------------------------------------------------------------------
+
+
+def make_device_info_api():
+    """Create a mock GridxApi with gateway appliances and firmware."""
+    api = MagicMock()
+    api.async_get_gateway_ids = AsyncMock(
+        return_value={"system-id-001": "gateway-id-001"}
+    )
+    appliances = [a for a in _load("gateway_appliances.json") if isinstance(a, dict)]
+    api.async_get_gateway_appliances = AsyncMock(return_value=appliances)
+    api.async_get_gateway_firmware = AsyncMock(
+        return_value={"integrations": "v0.33.1-hotfix.2", "rbems": "hems_v1.9.2"}
+    )
+    return api
+
+
+@pytest.mark.asyncio
+async def test_device_info_coordinator_keeps_device_facts_only():
+    """Appliance facts are kept, network and crypto data are dropped."""
+    from custom_components.gridx.coordinator import GridxDeviceInfoCoordinator
+
+    api = make_device_info_api()
+    coordinator = GridxDeviceInfoCoordinator(make_hass(), api, make_config_entry())
+
+    result = await coordinator._async_update_data()
+
+    system = result["system-id-001"]
+    assert system["firmware"]["rbems"] == "hems_v1.9.2"
+    assert set(system["appliances"]) == {"inverter-001", "heatpump-001", "ev-001"}
+    assert system["appliances"]["ev-001"] == {
+        "type": "EVSTATION",
+        "manufacturer": "Mennekes",
+        "model": "AM 4You 510 11 C2",
+        "serial_number": "EV-SERIAL-1",
+        "firmware": "1.5.41",
+        "gateway_type": "GRIDBOX",
+        "connection_status": "UNAVAILABLE",
+    }
+    assert system["appliances"]["heatpump-001"]["firmware"] is None
+    assert "network" not in system["appliances"]["inverter-001"]
+    assert "cryptoSettings" not in system["appliances"]["inverter-001"]
+
+
+@pytest.mark.asyncio
+async def test_device_info_coordinator_skips_system_without_gateway():
+    """A configured system without a gateway is left out."""
+    from custom_components.gridx.coordinator import GridxDeviceInfoCoordinator
+
+    api = make_device_info_api()
+    api.async_get_gateway_ids = AsyncMock(return_value={})
+    coordinator = GridxDeviceInfoCoordinator(make_hass(), api, make_config_entry())
+
+    assert await coordinator._async_update_data() == {}
+    api.async_get_gateway_appliances.assert_not_awaited()

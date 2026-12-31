@@ -48,6 +48,9 @@
       }
     },
     "sensor": {
+      "average_price_last_day": {
+        "name": "Average electricity price last day"
+      },
       "battery_capacity": {
         "name": "Usable capacity"
       },
@@ -80,6 +83,12 @@
       },
       "consumption_energy": {
         "name": "Consumption energy"
+      },
+      "cost_last_day": {
+        "name": "Electricity cost last day"
+      },
+      "cost_without_optimization_last_day": {
+        "name": "Electricity cost without optimization last day"
       },
       "direct_consumption_ev": {
         "name": "Direct consumption EV"
@@ -198,6 +207,9 @@
       },
       "production_energy": {
         "name": "Production energy"
+      },
+      "savings_last_day": {
+        "name": "Savings last day"
       },
       "self_consumption": {
         "name": "Self consumption"

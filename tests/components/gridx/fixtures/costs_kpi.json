@@ -1,0 +1,56 @@
+{
+  "periods": [
+    {
+      "from": "2026-12-28T00:00:00Z",
+      "to": "2026-12-29T00:00:00Z",
+      "currency": "EUR",
+      "costGridSupplyActual": 6.42,
+      "earningsGridFeedinActual": 0.0,
+      "totalCostActual": 6.42,
+      "avoidedCostGridSupplyActual": 1.1,
+      "averagePriceActual": 0.214,
+      "totalConsumptionActual": 30.0,
+      "totalCostBaseCase": 7.52,
+      "averagePriceBaseCase": 0.2507,
+      "totalConsumptionBaseCase": 30.0,
+      "stepsEvaluated": 96
+    },
+    {
+      "from": "2026-12-30T00:00:00Z",
+      "to": "2026-12-31T00:00:00Z",
+      "currency": "EUR",
+      "costGridSupplyActual": 4.19,
+      "earningsGridFeedinActual": 0.0035,
+      "totalCostActual": 4.1865,
+      "avoidedCostGridSupplyActual": 1.2661,
+      "averagePriceActual": 0.1916,
+      "totalConsumptionActual": 21.85,
+      "totalCostBaseCase": 5.4562,
+      "averagePriceBaseCase": 0.2497,
+      "totalConsumptionBaseCase": 21.85,
+      "stepsEvaluated": 96
+    },
+    {
+      "from": "2026-12-29T00:00:00Z",
+      "to": "2026-12-30T00:00:00Z",
+      "currency": "EUR",
+      "costGridSupplyActual": 5.0,
+      "earningsGridFeedinActual": 0.0,
+      "totalCostActual": 5.0,
+      "avoidedCostGridSupplyActual": 0.9,
+      "averagePriceActual": 0.2,
+      "totalConsumptionActual": 25.0,
+      "totalCostBaseCase": 5.9,
+      "averagePriceBaseCase": 0.236,
+      "totalConsumptionBaseCase": 25.0,
+      "stepsEvaluated": 96
+    }
+  ],
+  "total": {
+    "from": "2026-12-28T00:00:00Z",
+    "to": "2027-01-01T00:00:00Z",
+    "currency": "EUR"
+  },
+  "numberOfPeriods": 3,
+  "expectedNumberOfPeriods": 4
+}

@@ -1,0 +1,17 @@
+{
+  "name": null,
+  "currency": "EUR",
+  "feedinType": "STATIC",
+  "offtakeType": "DYNAMIC",
+  "gridFeeType": "STANDARD",
+  "staticPeriods": [
+    {
+      "from": {"weekday": 0, "secondsOfDay": 0},
+      "to": {"weekday": 0, "secondsOfDay": 0},
+      "feedinPrice": 0.075,
+      "offtakePrice": 0
+    }
+  ],
+  "systemID": "system-id-001",
+  "biddingZone": "10Y1001A1001A82H"
+}

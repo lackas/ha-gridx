@@ -48,6 +48,9 @@
       }
     },
     "sensor": {
+      "average_price_last_day": {
+        "name": "Durchschnittlicher Strompreis Vortag"
+      },
       "battery_capacity": {
         "name": "Nutzbare Kapazität"
       },
@@ -80,6 +83,12 @@
       },
       "consumption_energy": {
         "name": "Verbrauchsenergie"
+      },
+      "cost_last_day": {
+        "name": "Stromkosten Vortag"
+      },
+      "cost_without_optimization_last_day": {
+        "name": "Stromkosten ohne Optimierung Vortag"
       },
       "direct_consumption_ev": {
         "name": "Direktverbrauch E-Auto"
@@ -198,6 +207,9 @@
       },
       "production_energy": {
         "name": "Erzeugte Energie"
+      },
+      "savings_last_day": {
+        "name": "Ersparnis Vortag"
       },
       "self_consumption": {
         "name": "Eigenverbrauch"

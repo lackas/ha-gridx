@@ -23,6 +23,10 @@ API_EV_CONFIGURATION_URL: Final = (
 )
 API_EV_PROFILES_URL: Final = f"{API_BASE_URL}/systems/{{}}/ev-profiles"
 API_TARIFF_PRICES_URL: Final = f"{API_BASE_URL}/systems/{{}}/tariff/prices"
+API_TARIFF_URL: Final = f"{API_BASE_URL}/systems/{{}}/tariff"
+API_COSTS_KPI_URL: Final = f"{API_BASE_URL}/systems/{{}}/costs-kpi"
+API_GATEWAY_APPLIANCES_URL: Final = f"{API_BASE_URL}/gateways/{{}}/appliances"
+API_GATEWAY_FIRMWARE_URL: Final = f"{API_BASE_URL}/gateways/{{}}/firmware"
 # The EV configuration endpoints are documented with the v2 media type
 API_V2_ACCEPT: Final = "application/vnd.gridx.v2+json"
 
@@ -47,6 +51,8 @@ CONNECTION_RETRY_DELAY: Final = 1.0  # seconds, doubles each retry
 COORDINATOR_LIVE: Final = "live_coordinator"
 COORDINATOR_HISTORICAL: Final = "historical_coordinator"
 COORDINATOR_TARIFF: Final = "tariff_coordinator"
+COORDINATOR_COSTS: Final = "costs_coordinator"
+COORDINATOR_DEVICE_INFO: Final = "device_info_coordinator"
 
 # SG Ready states (from gridX OpenAPI spec)
 SG_READY_STATES: Final = ["UNKNOWN", "OFF", "AUTO", "RECOMMEND_ON", "ON"]

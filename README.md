@@ -21,6 +21,8 @@ All portals share the same `api.gridx.de` backend; only the Auth0 `client_id` / 
 - EV charge mode, target SoC and departure time control
 - Cumulative grid meter readings (import/export)
 - Electricity, feed-in and market price of the current 15 minutes from the gridX tariff, with today's and tomorrow's prices as an attribute
+- Electricity cost, cost without optimization and savings of the previous day, as gridX calculates them (disabled by default, see below)
+- Manufacturer, model, serial number and firmware on the device pages, refreshed daily
 - Exponential backoff on API errors (respects the API)
 
 ## Installation
@@ -55,13 +57,30 @@ The integration creates devices based on your system:
 
 | Device | Entities | Created when |
 |--------|---------|-------------|
-| gridX | 17 sensors (power flows, rates, meter readings), 3 price sensors (market price disabled by default), PV energy today, 4 more daily energy sensors for battery and heat pump (disabled by default) | Always |
+| gridX | 17 sensors (power flows, rates, meter readings), 3 price sensors (market price disabled by default), PV energy today, 4 more daily energy sensors for battery and heat pump (disabled by default), 4 cost sensors (disabled by default) | Always |
 | gridX Battery | 7 sensors (SoC, power, charge/discharge, capacity) | If battery present |
 | gridX Heat Pump | 2 sensors (power, SG Ready state) | If heat pump present |
 | gridX EV Charger | 8 sensors (power, SoC, currents, total energy, plug and station state), charge mode select, minimum SoC and max charge power (disabled by default) numbers, departure time | If EV charger present |
 | gridX Heater | 2 sensors (power, temperature) | If heater present |
 
 Multiple appliances of the same type are supported (e.g., "gridX Battery" and "gridX Battery 2").
+
+### Cost sensors
+
+The cost sensors show gridX's own calculation for the previous day: what the
+electricity cost, what it would have cost without gridX optimizing, the
+difference between the two, and the average price paid.
+
+- gridX calculates them from the tariff **configured in gridX**, not from your
+  electricity bill. If that tariff is wrong (for example a dynamic tariff on a
+  fixed-price contract), the figures are wrong too. The `tariff_type` attribute
+  shows which tariff type gridX uses. That is why the sensors are disabled by
+  default.
+- A "day" is a UTC day, so in Germany it runs from 01:00 to 01:00 (02:00 to
+  02:00 in summer). The `period_start` and `period_end` attributes show the
+  exact period.
+- gridX publishes a day only after it has ended, some time during the
+  following day.
 
 ## Energy Sensors (Wh) via HA Helpers
 

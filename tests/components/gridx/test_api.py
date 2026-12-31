@@ -18,12 +18,16 @@ from custom_components.gridx.api import (
     GridxNotFoundError,
 )
 from custom_components.gridx.const import (
+    API_COSTS_KPI_URL,
     API_EV_CONFIGURATION_URL,
     API_EV_PROFILES_URL,
+    API_GATEWAY_APPLIANCES_URL,
+    API_GATEWAY_FIRMWARE_URL,
     API_GATEWAYS_URL,
     API_HISTORICAL_URL,
     API_LIVE_URL,
     API_TARIFF_PRICES_URL,
+    API_TARIFF_URL,
     AUTH0_TOKEN_URL,
 )
 from custom_components.gridx.models import GridxSystemData
@@ -437,6 +441,109 @@ class TestGetTariffPrices:
                     GridxApiError, match="Unexpected tariff prices payload"
                 ):
                     await api.async_get_tariff_prices(system_id, start, end)
+
+
+async def _get_with(url: str, payload, call):
+    """Run an API call against a single mocked GET response."""
+    async with aiohttp.ClientSession() as session:
+        api = GridxApi(session, "user@example.com", "secret")
+        with aioresponses() as m:
+            m.post(AUTH0_TOKEN_URL, payload=TOKEN_RESPONSE)
+            m.get(url, payload=payload)
+            return await call(api)
+
+
+class TestCostsAndTariff:
+    START = "2026-12-28T00:00:00Z"
+    END = "2027-01-01T00:00:00Z"
+
+    def _costs_url(self) -> str:
+        base = API_COSTS_KPI_URL.format("system-id-001")
+        return f"{base}?interval={self.START}/{self.END}"
+
+    @pytest.mark.asyncio
+    async def test_get_costs_kpi_success(self):
+        result = await _get_with(
+            self._costs_url(),
+            load_fixture("costs_kpi.json"),
+            lambda api: api.async_get_costs_kpi("system-id-001", self.START, self.END),
+        )
+        assert len(result["periods"]) == 3
+
+    @pytest.mark.asyncio
+    async def test_get_costs_kpi_invalid_payload_raises_api_error(self):
+        with pytest.raises(GridxApiError, match="Unexpected costs KPI payload"):
+            await _get_with(
+                self._costs_url(),
+                {"total": {}},
+                lambda api: api.async_get_costs_kpi(
+                    "system-id-001", self.START, self.END
+                ),
+            )
+
+    @pytest.mark.asyncio
+    async def test_get_tariff_success(self):
+        result = await _get_with(
+            API_TARIFF_URL.format("system-id-001"),
+            load_fixture("tariff.json"),
+            lambda api: api.async_get_tariff("system-id-001"),
+        )
+        assert result["offtakeType"] == "DYNAMIC"
+
+    @pytest.mark.asyncio
+    async def test_get_tariff_invalid_payload_raises_api_error(self):
+        with pytest.raises(GridxApiError, match="Unexpected tariff payload"):
+            await _get_with(
+                API_TARIFF_URL.format("system-id-001"),
+                [],
+                lambda api: api.async_get_tariff("system-id-001"),
+            )
+
+
+class TestGatewayDetails:
+    @pytest.mark.asyncio
+    async def test_get_gateway_appliances_drops_non_objects(self):
+        result = await _get_with(
+            API_GATEWAY_APPLIANCES_URL.format("gateway-id-001"),
+            load_fixture("gateway_appliances.json"),
+            lambda api: api.async_get_gateway_appliances("gateway-id-001"),
+        )
+        assert [a.get("type") for a in result] == [
+            "INVERTER",
+            "HEAT_PUMP",
+            "EVSTATION",
+            "METER",
+        ]
+
+    @pytest.mark.asyncio
+    async def test_get_gateway_appliances_invalid_payload_raises_api_error(self):
+        with pytest.raises(GridxApiError, match="Unexpected gateway appliances"):
+            await _get_with(
+                API_GATEWAY_APPLIANCES_URL.format("gateway-id-001"),
+                {"appliances": []},
+                lambda api: api.async_get_gateway_appliances("gateway-id-001"),
+            )
+
+    @pytest.mark.asyncio
+    async def test_get_gateway_firmware_maps_components(self):
+        result = await _get_with(
+            API_GATEWAY_FIRMWARE_URL.format("gateway-id-001"),
+            load_fixture("gateway_firmware.json"),
+            lambda api: api.async_get_gateway_firmware("gateway-id-001"),
+        )
+        assert result == {
+            "integrations": "v0.33.1-hotfix.2",
+            "rbems": "hems_v1.9.2",
+        }
+
+    @pytest.mark.asyncio
+    async def test_get_gateway_firmware_invalid_payload_raises_api_error(self):
+        with pytest.raises(GridxApiError, match="Unexpected gateway firmware"):
+            await _get_with(
+                API_GATEWAY_FIRMWARE_URL.format("gateway-id-001"),
+                {"versions": []},
+                lambda api: api.async_get_gateway_firmware("gateway-id-001"),
+            )
 
 
 class TestTokenRefresh:

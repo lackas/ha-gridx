@@ -32,6 +32,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    COORDINATOR_COSTS,
     COORDINATOR_HISTORICAL,
     COORDINATOR_LIVE,
     COORDINATOR_TARIFF,
@@ -45,6 +46,7 @@ from .coordinator import (
 )
 from .entity import EV_DEVICE_NAME, _appliance_device_info, _appliance_device_name
 from .models import GridxSystemData
+from .sensor_costs import build_cost_entities
 
 # ---------------------------------------------------------------------------
 # Entity description dataclasses
@@ -1090,4 +1092,7 @@ async def async_setup_entry(
         _build_entities(live_coordinator)
         + _build_historical_entities(historical_coordinator, entry.data["system_ids"])
         + _build_price_entities(tariff_coordinator, entry.data["system_ids"])
+        + build_cost_entities(
+            entry.runtime_data[COORDINATOR_COSTS], entry.data["system_ids"]
+        )
     )

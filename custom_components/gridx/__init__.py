@@ -12,6 +12,8 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .api import GridxApi
 from .const import (
     CONF_PROVIDER,
+    COORDINATOR_COSTS,
+    COORDINATOR_DEVICE_INFO,
     COORDINATOR_HISTORICAL,
     COORDINATOR_LIVE,
     COORDINATOR_TARIFF,
@@ -20,9 +22,12 @@ from .const import (
 )
 from .coordinator import (
     GridxCoordinator,
+    GridxCostsCoordinator,
+    GridxDeviceInfoCoordinator,
     GridxHistoricalCoordinator,
     GridxTariffCoordinator,
 )
+from .devices import async_apply_device_info
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -231,6 +236,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: GridxConfigEntry) -> boo
     live_coordinator = GridxCoordinator(hass, api, entry)
     historical_coordinator = GridxHistoricalCoordinator(hass, api, entry)
     tariff_coordinator = GridxTariffCoordinator(hass, api, entry)
+    costs_coordinator = GridxCostsCoordinator(hass, api, entry)
+    device_info_coordinator = GridxDeviceInfoCoordinator(hass, api, entry)
     await live_coordinator.async_config_entry_first_refresh()
     try:
         await historical_coordinator.async_config_entry_first_refresh()
@@ -240,11 +247,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: GridxConfigEntry) -> boo
         await tariff_coordinator.async_config_entry_first_refresh()
     except Exception:
         _LOGGER.warning("Tariff prices unavailable, price sensors will be empty")
+    try:
+        await costs_coordinator.async_config_entry_first_refresh()
+    except Exception:
+        _LOGGER.warning("Cost KPIs unavailable, cost sensors will be empty")
+    try:
+        await device_info_coordinator.async_config_entry_first_refresh()
+    except Exception:
+        _LOGGER.debug("Device info unavailable, devices keep their current details")
 
     entry.runtime_data = {
         COORDINATOR_LIVE: live_coordinator,
         COORDINATOR_HISTORICAL: historical_coordinator,
         COORDINATOR_TARIFF: tariff_coordinator,
+        COORDINATOR_COSTS: costs_coordinator,
+        COORDINATOR_DEVICE_INFO: device_info_coordinator,
     }
     # Migrate appliance-keyed battery entities to stable system-level keys
     # before the sensor platform creates the (new) system battery sensors.
@@ -254,6 +271,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: GridxConfigEntry) -> boo
     # After the platform created the system battery sensors (which moves the
     # migrated entities onto the system device), prune any now-empty devices.
     _cull_empty_gridx_devices(hass, entry)
+    # The appliance devices exist now that the platforms are set up. The
+    # listener also keeps the daily refresh scheduled.
+    async_apply_device_info(hass, entry, device_info_coordinator.data)
+    entry.async_on_unload(
+        device_info_coordinator.async_add_listener(
+            lambda: async_apply_device_info(hass, entry, device_info_coordinator.data)
+        )
+    )
     return True
 
 

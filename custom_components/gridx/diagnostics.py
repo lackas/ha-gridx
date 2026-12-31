@@ -4,9 +4,16 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
-from .const import COORDINATOR_LIVE
+from .const import COORDINATOR_COSTS, COORDINATOR_DEVICE_INFO, COORDINATOR_LIVE
 
-REDACT_KEYS = {"email", "password", "access_token", "refresh_token", "id_token"}
+REDACT_KEYS = {
+    "email",
+    "password",
+    "access_token",
+    "refresh_token",
+    "id_token",
+    "serial_number",
+}
 
 
 async def async_get_config_entry_diagnostics(
@@ -14,6 +21,7 @@ async def async_get_config_entry_diagnostics(
 ) -> dict:
     """Return diagnostics for a config entry."""
     coordinator = entry.runtime_data[COORDINATOR_LIVE]
+    costs = entry.runtime_data[COORDINATOR_COSTS].data or {}
     return async_redact_data(
         {
             "config_entry": entry.as_dict(),
@@ -34,6 +42,22 @@ async def async_get_config_entry_diagnostics(
                 }
                 for system_id, data in coordinator.data.items()
             },
+            "costs": {
+                system_id: {
+                    "offtake_type": system["offtake_type"],
+                    "period": (
+                        {
+                            **system["period"],
+                            "from": system["period"]["from"].isoformat(),
+                            "to": system["period"]["to"].isoformat(),
+                        }
+                        if system["period"]
+                        else None
+                    ),
+                }
+                for system_id, system in costs.items()
+            },
+            "device_info": entry.runtime_data[COORDINATOR_DEVICE_INFO].data,
         },
         REDACT_KEYS,
     )

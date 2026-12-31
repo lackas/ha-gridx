@@ -1,0 +1,47 @@
+[
+  {
+    "type": "INVERTER",
+    "id": "inverter-001",
+    "gatewayType": "GRIDBOX",
+    "status": "OK",
+    "inactive": false,
+    "manufacturer": "Viessmann",
+    "model": "Vitocharge",
+    "serialnumber": "INV-SERIAL-1",
+    "firmware": "0024.0504.0600.3002",
+    "deviceID": "device-inverter",
+    "network": {"ip": "192.0.2.10", "mac": "00:00:5e:00:53:01"},
+    "cryptoSettings": {"certificate": "secret-cert"},
+    "connectionStatus": {"status": "AVAILABLE"}
+  },
+  {
+    "type": "HEAT_PUMP",
+    "id": "heatpump-001",
+    "gatewayType": "GRIDBOX",
+    "status": "OK",
+    "inactive": false,
+    "manufacturer": "Viessmann",
+    "model": "OptolinkHeatpumpAdapter",
+    "serialnumber": "HP-SERIAL-1",
+    "deviceID": "device-heatpump",
+    "connectionStatus": {"status": "AVAILABLE"}
+  },
+  {
+    "type": "EVSTATION",
+    "id": "ev-001",
+    "gatewayType": "GRIDBOX",
+    "inactive": false,
+    "manufacturer": "Mennekes",
+    "model": "AM 4You 510 11 C2",
+    "serialnumber": "EV-SERIAL-1",
+    "firmware": "1.5.41",
+    "connectionStatus": {"status": "UNAVAILABLE"}
+  },
+  "not-an-appliance",
+  {
+    "type": "METER",
+    "gatewayType": "GRIDBOX",
+    "manufacturer": "Viessmann",
+    "model": "Energy Meter"
+  }
+]
