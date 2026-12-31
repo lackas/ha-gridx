@@ -162,6 +162,12 @@ class GridxHistoricalCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]
         async def _fetch() -> dict[str, dict[str, Any]]:
             now = dt_util.now()
             start_of_day = now.replace(hour=0, minute=0, second=0, microsecond=0)
+            if now.hour == 0:
+                # The API answers 404 until the first hour of the day is complete.
+                self.last_reset = start_of_day
+                return {
+                    system_id: {} for system_id in self.config_entry.data["system_ids"]
+                }
 
             result: dict[str, dict[str, Any]] = {}
             for system_id in self.config_entry.data["system_ids"]:

@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from custom_components.gridx.api import (
     GridxApiError,
@@ -17,6 +18,18 @@ from custom_components.gridx.const import (
     ERROR_SCAN_INTERVAL_MAX,
 )
 from custom_components.gridx.models import GridxSystemData
+
+
+@pytest.fixture
+def set_now(monkeypatch):
+    """Set the time the coordinator sees."""
+
+    def _set(now: datetime) -> None:
+        monkeypatch.setattr(
+            "custom_components.gridx.coordinator.dt_util.now", lambda: now
+        )
+
+    return _set
 
 
 def make_hass():
@@ -106,8 +119,6 @@ async def test_coordinator_update_success():
 @pytest.mark.asyncio
 async def test_coordinator_connection_error():
     """GridxConnectionError → UpdateFailed is raised."""
-    from homeassistant.helpers.update_coordinator import UpdateFailed
-
     api = make_api()
     api.async_get_live_data = AsyncMock(side_effect=GridxConnectionError("timeout"))
     hass = make_hass()
@@ -122,8 +133,6 @@ async def test_coordinator_connection_error():
 @pytest.mark.asyncio
 async def test_coordinator_api_error():
     """GridxApiError → UpdateFailed is raised."""
-    from homeassistant.helpers.update_coordinator import UpdateFailed
-
     api = make_api()
     api.async_get_live_data = AsyncMock(side_effect=GridxApiError("server error"))
     hass = make_hass()
@@ -138,8 +147,6 @@ async def test_coordinator_api_error():
 @pytest.mark.asyncio
 async def test_coordinator_auth_error():
     """GridxAuthenticationError → UpdateFailed raised + reauth triggered."""
-    from homeassistant.helpers.update_coordinator import UpdateFailed
-
     api = make_api()
     api.async_get_live_data = AsyncMock(
         side_effect=GridxAuthenticationError("bad token")
@@ -158,8 +165,6 @@ async def test_coordinator_auth_error():
 @pytest.mark.asyncio
 async def test_coordinator_backoff_increases():
     """After errors, update_interval increases: 120s → 240s."""
-    from homeassistant.helpers.update_coordinator import UpdateFailed
-
     api = make_api()
     api.async_get_live_data = AsyncMock(side_effect=GridxConnectionError("timeout"))
     hass = make_hass()
@@ -185,8 +190,6 @@ async def test_coordinator_backoff_increases():
 @pytest.mark.asyncio
 async def test_coordinator_backoff_capped():
     """Backoff is capped at ERROR_SCAN_INTERVAL_MAX (900s)."""
-    from homeassistant.helpers.update_coordinator import UpdateFailed
-
     api = make_api()
     api.async_get_live_data = AsyncMock(side_effect=GridxConnectionError("timeout"))
     hass = make_hass()
@@ -242,8 +245,9 @@ async def test_coordinator_multiple_systems():
 
 
 @pytest.mark.asyncio
-async def test_historical_coordinator_update_success():
+async def test_historical_coordinator_update_success(set_now):
     """Historical coordinator returns the total object per system."""
+    set_now(datetime(2026, 12, 29, 12, 0, tzinfo=UTC))
     api = make_historical_api(
         total_data={
             "battery": {"charge": 4820.0, "discharge": 4175.0},
@@ -265,45 +269,49 @@ async def test_historical_coordinator_update_success():
 
 
 @pytest.mark.asyncio
-async def test_historical_coordinator_last_reset_belongs_to_the_data(monkeypatch):
-    """The reset time only moves on when the new day has data."""
-    from datetime import UTC, datetime
+async def test_historical_coordinator_skips_the_first_hour(set_now):
+    """There is no data to fetch until the first hour of the day is complete."""
+    api = make_historical_api(total_data={"photovoltaic": 5132.0})
+    coordinator = GridxHistoricalCoordinator(
+        make_hass(), api, make_config_entry(system_ids=["system-id-001"])
+    )
 
-    from homeassistant.helpers.update_coordinator import UpdateFailed
+    set_now(datetime(2026, 12, 29, 23, 30, tzinfo=UTC))
+    assert await coordinator._async_update_data() == {
+        "system-id-001": {"photovoltaic": 5132.0}
+    }
+    assert coordinator.last_reset == datetime(2026, 12, 29, tzinfo=UTC)
 
-    from custom_components.gridx import coordinator as module
+    set_now(datetime(2026, 12, 30, 0, 30, tzinfo=UTC))
+    assert await coordinator._async_update_data() == {"system-id-001": {}}
+    assert coordinator.last_reset == datetime(2026, 12, 30, tzinfo=UTC)
+    api.async_get_historical_data.assert_awaited_once()
 
+    set_now(datetime(2026, 12, 30, 1, 30, tzinfo=UTC))
+    await coordinator._async_update_data()
+    assert api.async_get_historical_data.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_historical_coordinator_keeps_last_reset_on_error(set_now):
+    """The reset time stays with the data when a fetch fails."""
     api = make_historical_api()
     coordinator = GridxHistoricalCoordinator(make_hass(), api, make_config_entry())
 
-    monkeypatch.setattr(
-        module.dt_util, "now", lambda: datetime(2026, 12, 29, 23, 30, tzinfo=UTC)
-    )
+    set_now(datetime(2026, 12, 29, 23, 30, tzinfo=UTC))
     await coordinator._async_update_data()
-    assert coordinator.last_reset == datetime(2026, 12, 29, tzinfo=UTC)
 
-    # the API answers 404 until the first hour of the day is complete
-    monkeypatch.setattr(
-        module.dt_util, "now", lambda: datetime(2026, 12, 30, 0, 30, tzinfo=UTC)
-    )
-    api.async_get_historical_data.side_effect = GridxApiError("404")
+    set_now(datetime(2026, 12, 30, 1, 30, tzinfo=UTC))
+    api.async_get_historical_data.side_effect = GridxApiError("500")
     with pytest.raises(UpdateFailed):
         await coordinator._async_update_data()
     assert coordinator.last_reset == datetime(2026, 12, 29, tzinfo=UTC)
 
-    monkeypatch.setattr(
-        module.dt_util, "now", lambda: datetime(2026, 12, 30, 1, 30, tzinfo=UTC)
-    )
-    api.async_get_historical_data.side_effect = None
-    await coordinator._async_update_data()
-    assert coordinator.last_reset == datetime(2026, 12, 30, tzinfo=UTC)
-
 
 @pytest.mark.asyncio
-async def test_historical_coordinator_auth_error():
+async def test_historical_coordinator_auth_error(set_now):
     """Historical auth errors trigger reauth like the live coordinator."""
-    from homeassistant.helpers.update_coordinator import UpdateFailed
-
+    set_now(datetime(2026, 12, 29, 12, 0, tzinfo=UTC))
     api = make_historical_api()
     api.async_get_historical_data = AsyncMock(
         side_effect=GridxAuthenticationError("bad token")
@@ -323,7 +331,6 @@ async def test_historical_coordinator_auth_error():
 async def test_tariff_coordinator_parses_periods():
     """Tariff periods get datetime bounds, sorted, for today and tomorrow."""
     import json
-    from datetime import UTC, datetime
     from pathlib import Path
     from unittest.mock import patch
 

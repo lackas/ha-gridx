@@ -11,6 +11,7 @@ All notable changes to this project will be documented in this file.
 ### Fixed
 
 - The daily energy sensors (disabled by default) now report when they reset. Until now, the reset at midnight was counted as negative energy in the long-term statistics.
+- No more error in the log shortly after midnight, when gridX has no data for the new day yet.
 
 ## [1.9.0] - 2026-11-30
 
