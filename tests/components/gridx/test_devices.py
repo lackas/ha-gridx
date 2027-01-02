@@ -29,16 +29,16 @@ DATA = {
 
 
 def _registry(devices):
-    """A registry mock that knows the given identifier -> config entries."""
+    """A registry mock that knows the given identifier -> config entry."""
     registry = MagicMock()
 
-    def _get_device(identifiers):
-        ((_, identifier),) = identifiers
-        if identifier not in devices:
+    def _get_device(identifier, config_entry_id):
+        _, key = identifier
+        if devices.get(key) != config_entry_id:
             return None
-        return MagicMock(id=f"dev-{identifier}", config_entries=devices[identifier])
+        return MagicMock(id=f"dev-{key}")
 
-    registry.async_get_device.side_effect = _get_device
+    registry.async_get_device_by_identifier.side_effect = _get_device
     return registry
 
 
@@ -49,9 +49,7 @@ def _apply(registry, data=DATA):
 
 
 def test_updates_system_and_appliance_devices():
-    registry = _registry(
-        {"system-1": {"entry-1"}, "ev-1": {"entry-1"}, "hp-1": {"entry-1"}}
-    )
+    registry = _registry({"system-1": "entry-1", "ev-1": "entry-1", "hp-1": "entry-1"})
     _apply(registry)
 
     calls = {c.args[0]: c.kwargs for c in registry.async_update_device.call_args_list}
@@ -68,7 +66,7 @@ def test_updates_system_and_appliance_devices():
 
 
 def test_skips_appliances_without_device_and_foreign_devices():
-    registry = _registry({"system-1": {"other-entry"}, "ev-1": {"entry-1"}})
+    registry = _registry({"system-1": "other-entry", "ev-1": "entry-1"})
     _apply(registry)
 
     updated = [c.args[0] for c in registry.async_update_device.call_args_list]
@@ -76,7 +74,7 @@ def test_skips_appliances_without_device_and_foreign_devices():
 
 
 def test_no_data_is_a_noop():
-    registry = _registry({"system-1": {"entry-1"}})
+    registry = _registry({"system-1": "entry-1"})
     _apply(registry, data=None)
     _apply(registry, data={})
     registry.async_update_device.assert_not_called()

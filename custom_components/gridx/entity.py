@@ -38,18 +38,19 @@ def _appliance_device_info(
     always finds it. If it ever does not, the appliance stays unlinked rather
     than aborting setup.
     """
-    device_info = DeviceInfo(
-        identifiers={(DOMAIN, appliance_id)},
-        name=device_name,
-    )
+    identifiers = {(DOMAIN, appliance_id)}
     config_entry = entity.platform.config_entry
     assert config_entry is not None
     system_device = dr.async_get(entity.hass).async_get_device_by_identifier(
         (DOMAIN, system_id), config_entry.entry_id
     )
-    if system_device is not None:
-        device_info["via_device_id"] = system_device.id
-    return device_info
+    if system_device is None:
+        return DeviceInfo(identifiers=identifiers, name=device_name)
+    return DeviceInfo(
+        identifiers=identifiers,
+        name=device_name,
+        via_device_id=system_device.id,
+    )
 
 
 def iter_ev_stations(

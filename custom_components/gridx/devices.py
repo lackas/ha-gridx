@@ -27,8 +27,10 @@ def async_apply_device_info(
     device_registry = dr.async_get(hass)
 
     def _update(identifier: str, **changes: str | None) -> None:
-        device = device_registry.async_get_device(identifiers={(DOMAIN, identifier)})
-        if device is None or entry.entry_id not in device.config_entries:
+        device = device_registry.async_get_device_by_identifier(
+            (DOMAIN, identifier), entry.entry_id
+        )
+        if device is None:
             return
         changes = {key: value for key, value in changes.items() if value is not None}
         if changes:
