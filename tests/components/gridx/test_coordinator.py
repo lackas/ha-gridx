@@ -85,6 +85,8 @@ def make_historical_api(total_data=None):
 from custom_components.gridx.coordinator import (  # noqa: E402
     HISTORICAL_SCAN_INTERVAL,
     GridxCoordinator,
+    GridxCostsCoordinator,
+    GridxDeviceInfoCoordinator,
     GridxHistoricalCoordinator,
     GridxTariffCoordinator,
 )
@@ -523,8 +525,6 @@ def set_utcnow(monkeypatch):
 @pytest.mark.asyncio
 async def test_costs_coordinator_keeps_latest_period(set_utcnow):
     """The latest completed day wins, requested on UTC day boundaries."""
-    from custom_components.gridx.coordinator import GridxCostsCoordinator
-
     set_utcnow(datetime(2026, 12, 31, 13, 30, tzinfo=UTC))
     api = make_costs_api()
     coordinator = GridxCostsCoordinator(make_hass(), api, make_config_entry())
@@ -547,8 +547,6 @@ async def test_costs_coordinator_keeps_latest_period(set_utcnow):
 @pytest.mark.asyncio
 async def test_costs_coordinator_without_periods(set_utcnow):
     """No completed day yet leaves the period empty."""
-    from custom_components.gridx.coordinator import GridxCostsCoordinator
-
     set_utcnow(datetime(2026, 12, 31, 13, 30, tzinfo=UTC))
     api = make_costs_api(costs={"periods": []})
     coordinator = GridxCostsCoordinator(make_hass(), api, make_config_entry())
@@ -561,8 +559,6 @@ async def test_costs_coordinator_without_periods(set_utcnow):
 @pytest.mark.asyncio
 async def test_costs_coordinator_skips_malformed_periods(set_utcnow):
     """Periods without bounds or without an actual cost are ignored."""
-    from custom_components.gridx.coordinator import GridxCostsCoordinator
-
     set_utcnow(datetime(2026, 12, 31, 13, 30, tzinfo=UTC))
     costs = _load("costs_kpi.json")
     costs["periods"] += [
@@ -583,8 +579,6 @@ async def test_costs_coordinator_skips_malformed_periods(set_utcnow):
 @pytest.mark.asyncio
 async def test_costs_coordinator_tolerates_tariff_failure(set_utcnow):
     """A failing tariff call only drops the tariff type."""
-    from custom_components.gridx.coordinator import GridxCostsCoordinator
-
     set_utcnow(datetime(2026, 12, 31, 13, 30, tzinfo=UTC))
     api = make_costs_api(tariff=GridxApiError("HTTP 404"))
     coordinator = GridxCostsCoordinator(make_hass(), api, make_config_entry())
@@ -598,8 +592,6 @@ async def test_costs_coordinator_tolerates_tariff_failure(set_utcnow):
 @pytest.mark.asyncio
 async def test_costs_coordinator_api_error_raises_update_failed(set_utcnow):
     """A failing cost call fails the update."""
-    from custom_components.gridx.coordinator import GridxCostsCoordinator
-
     set_utcnow(datetime(2026, 12, 31, 13, 30, tzinfo=UTC))
     api = make_costs_api()
     api.async_get_costs_kpi = AsyncMock(side_effect=GridxApiError("HTTP 403"))
@@ -631,8 +623,6 @@ def make_device_info_api():
 @pytest.mark.asyncio
 async def test_device_info_coordinator_keeps_device_facts_only():
     """Appliance facts are kept, network and crypto data are dropped."""
-    from custom_components.gridx.coordinator import GridxDeviceInfoCoordinator
-
     api = make_device_info_api()
     coordinator = GridxDeviceInfoCoordinator(make_hass(), api, make_config_entry())
 
@@ -658,11 +648,27 @@ async def test_device_info_coordinator_keeps_device_facts_only():
 @pytest.mark.asyncio
 async def test_device_info_coordinator_skips_system_without_gateway():
     """A configured system without a gateway is left out."""
-    from custom_components.gridx.coordinator import GridxDeviceInfoCoordinator
-
     api = make_device_info_api()
     api.async_get_gateway_ids = AsyncMock(return_value={})
     coordinator = GridxDeviceInfoCoordinator(make_hass(), api, make_config_entry())
 
     assert await coordinator._async_update_data() == {}
     api.async_get_gateway_appliances.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "coordinator_class", [GridxCostsCoordinator, GridxDeviceInfoCoordinator]
+)
+async def test_forbidden_optional_endpoint_does_not_start_reauth(coordinator_class):
+    """A 403 from an endpoint the account cannot use asks for no new login."""
+    api = MagicMock()
+    error = GridxAuthenticationError("403")
+    api.async_get_costs_kpi = AsyncMock(side_effect=error)
+    api.async_get_gateway_ids = AsyncMock(return_value={"system-id-001": "gateway"})
+    api.async_get_gateway_appliances = AsyncMock(side_effect=error)
+    entry = make_config_entry()
+
+    with pytest.raises(UpdateFailed):
+        await coordinator_class(make_hass(), api, entry)._async_update_data()
+    entry.async_start_reauth.assert_not_called()

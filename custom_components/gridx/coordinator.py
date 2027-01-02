@@ -37,12 +37,15 @@ async def _async_handle_update_errors(
     coordinator: DataUpdateCoordinator[Any],
     entry: ConfigEntry,
     update_method: Callable[[], Awaitable[Any]],
+    *,
+    start_reauth: bool = True,
 ) -> Any:
     """Run a coordinator update with shared gridX error handling."""
     try:
         return await update_method()
     except GridxAuthenticationError as err:
-        entry.async_start_reauth(coordinator.hass)
+        if start_reauth:
+            entry.async_start_reauth(coordinator.hass)
         raise UpdateFailed(f"Authentication failed: {err}") from err
     except (GridxConnectionError, GridxApiError) as err:
         if hasattr(coordinator, "_consecutive_errors"):
@@ -317,7 +320,7 @@ class GridxCostsCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
                 ]
                 try:
                     tariff = await self.api.async_get_tariff(system_id)
-                except GridxApiError as err:
+                except GridxError as err:
                     _LOGGER.debug("Could not fetch gridX tariff: %s", err)
                     tariff = {}
                 result[system_id] = {
@@ -326,7 +329,10 @@ class GridxCostsCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
                 }
             return result
 
-        return await _async_handle_update_errors(self, self.config_entry, _fetch)
+        # A 403 can also mean the account has no access to this endpoint.
+        return await _async_handle_update_errors(
+            self, self.config_entry, _fetch, start_reauth=False
+        )
 
 
 def _parse_appliance(raw: dict[str, Any]) -> dict[str, Any]:
@@ -383,4 +389,7 @@ class GridxDeviceInfoCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]
                 }
             return result
 
-        return await _async_handle_update_errors(self, self.config_entry, _fetch)
+        # A 403 can also mean the account has no access to this endpoint.
+        return await _async_handle_update_errors(
+            self, self.config_entry, _fetch, start_reauth=False
+        )
