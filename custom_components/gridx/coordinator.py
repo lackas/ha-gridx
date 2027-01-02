@@ -16,6 +16,7 @@ from .api import (
     GridxAuthenticationError,
     GridxConnectionError,
     GridxError,
+    GridxNotFoundError,
 )
 from .const import (
     DEFAULT_SCAN_INTERVAL,
@@ -26,6 +27,8 @@ from .models import GridxSystemData
 
 _LOGGER = logging.getLogger(__name__)
 HISTORICAL_SCAN_INTERVAL = timedelta(hours=1)
+# The API answers 404 until it has processed the first hour of the day.
+HISTORICAL_NO_DATA_UNTIL_HOUR = 3
 # The next day's prices are published once in the early afternoon.
 TARIFF_SCAN_INTERVAL = timedelta(hours=1)
 
@@ -162,21 +165,23 @@ class GridxHistoricalCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]
         async def _fetch() -> dict[str, dict[str, Any]]:
             now = dt_util.now()
             start_of_day = now.replace(hour=0, minute=0, second=0, microsecond=0)
-            if now.hour == 0:
-                # The API answers 404 until the first hour of the day is complete.
-                self.last_reset = start_of_day
-                return {
-                    system_id: {} for system_id in self.config_entry.data["system_ids"]
-                }
 
             result: dict[str, dict[str, Any]] = {}
             for system_id in self.config_entry.data["system_ids"]:
-                data = await self.api.async_get_historical_data(
-                    system_id,
-                    start_of_day.astimezone(dt_util.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                    now.astimezone(dt_util.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                    resolution="1h",
-                )
+                try:
+                    data = await self.api.async_get_historical_data(
+                        system_id,
+                        start_of_day.astimezone(dt_util.UTC).strftime(
+                            "%Y-%m-%dT%H:%M:%SZ"
+                        ),
+                        now.astimezone(dt_util.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                        resolution="1h",
+                    )
+                except GridxNotFoundError:
+                    if now.hour >= HISTORICAL_NO_DATA_UNTIL_HOUR:
+                        raise
+                    result[system_id] = {}
+                    continue
                 total = data.get("total")
                 if not isinstance(total, dict):
                     raise GridxApiError("Unexpected historical data payload")

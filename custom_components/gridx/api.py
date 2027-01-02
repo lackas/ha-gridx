@@ -50,6 +50,10 @@ class GridxApiError(GridxError):
     """Unexpected API error (5xx, bad response)."""
 
 
+class GridxNotFoundError(GridxApiError):
+    """The requested resource does not exist (404)."""
+
+
 # Transient connection-layer errors that warrant a brief retry.
 # Excludes ClientResponseError (HTTP-level, the server replied) and
 # ClientPayloadError (mid-stream corruption — not helped by retry).
@@ -306,6 +310,8 @@ class GridxApi:
                 ) from err
             if err.status >= 500:
                 raise GridxApiError(f"Server error: HTTP {err.status}") from err
+            if err.status == 404:
+                raise GridxNotFoundError(f"Not found: {err}") from err
             raise GridxApiError(f"API error: {err}") from err
         except (TimeoutError, aiohttp.ClientError) as err:
             raise GridxConnectionError(f"Connection error: {err}") from err

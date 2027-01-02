@@ -15,6 +15,7 @@ from custom_components.gridx.api import (
     GridxApiError,
     GridxAuthenticationError,
     GridxConnectionError,
+    GridxNotFoundError,
 )
 from custom_components.gridx.const import (
     API_EV_CONFIGURATION_URL,
@@ -320,6 +321,20 @@ class TestGetLiveData:
                 m.post(AUTH0_TOKEN_URL, payload=TOKEN_RESPONSE)
                 m.get(url, status=500)
                 with pytest.raises(GridxApiError):
+                    await api.async_get_live_data(system_id)
+
+    @pytest.mark.asyncio
+    async def test_get_live_data_not_found(self):
+        system_id = "system-id-001"
+        url = API_LIVE_URL.format(system_id)
+
+        async with aiohttp.ClientSession() as session:
+            api = GridxApi(session, "user@example.com", "secret")
+
+            with aioresponses() as m:
+                m.post(AUTH0_TOKEN_URL, payload=TOKEN_RESPONSE)
+                m.get(url, status=404)
+                with pytest.raises(GridxNotFoundError):
                     await api.async_get_live_data(system_id)
 
     @pytest.mark.asyncio

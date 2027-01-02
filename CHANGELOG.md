@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- PV energy today and the other daily energy sensors no longer become unavailable for about an hour after 1 a.m.
+
 ## [1.10.0] - 2026-12-31
 
 ### Added

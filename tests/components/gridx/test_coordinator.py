@@ -12,6 +12,7 @@ from custom_components.gridx.api import (
     GridxApiError,
     GridxAuthenticationError,
     GridxConnectionError,
+    GridxNotFoundError,
 )
 from custom_components.gridx.const import (
     DEFAULT_SCAN_INTERVAL,
@@ -269,27 +270,36 @@ async def test_historical_coordinator_update_success(set_now):
 
 
 @pytest.mark.asyncio
-async def test_historical_coordinator_skips_the_first_hour(set_now):
-    """There is no data to fetch until the first hour of the day is complete."""
+@pytest.mark.parametrize("hour", [0, 1, 2])
+async def test_historical_coordinator_no_data_after_midnight(set_now, hour):
+    """A 404 in the first hours of the day means there is no data yet."""
     api = make_historical_api(total_data={"photovoltaic": 5132.0})
     coordinator = GridxHistoricalCoordinator(
         make_hass(), api, make_config_entry(system_ids=["system-id-001"])
     )
 
-    set_now(datetime(2026, 12, 29, 23, 30, tzinfo=UTC))
+    set_now(datetime(2026, 12, 29, 23, 4, tzinfo=UTC))
     assert await coordinator._async_update_data() == {
         "system-id-001": {"photovoltaic": 5132.0}
     }
     assert coordinator.last_reset == datetime(2026, 12, 29, tzinfo=UTC)
 
-    set_now(datetime(2026, 12, 30, 0, 30, tzinfo=UTC))
+    api.async_get_historical_data.side_effect = GridxNotFoundError("404")
+    set_now(datetime(2026, 12, 30, hour, 4, tzinfo=UTC))
     assert await coordinator._async_update_data() == {"system-id-001": {}}
     assert coordinator.last_reset == datetime(2026, 12, 30, tzinfo=UTC)
-    api.async_get_historical_data.assert_awaited_once()
 
-    set_now(datetime(2026, 12, 30, 1, 30, tzinfo=UTC))
-    await coordinator._async_update_data()
-    assert api.async_get_historical_data.await_count == 2
+
+@pytest.mark.asyncio
+async def test_historical_coordinator_not_found_later_in_the_day(set_now):
+    """A 404 later in the day is an error."""
+    api = make_historical_api()
+    api.async_get_historical_data.side_effect = GridxNotFoundError("404")
+    coordinator = GridxHistoricalCoordinator(make_hass(), api, make_config_entry())
+
+    set_now(datetime(2026, 12, 30, 3, 4, tzinfo=UTC))
+    with pytest.raises(UpdateFailed):
+        await coordinator._async_update_data()
 
 
 @pytest.mark.asyncio
